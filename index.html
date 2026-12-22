@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#0b1220">
+<title>NX Centralita</title>
+<style>
+  :root { --bg:#0b1220; --card:#141d2f; --line:#24314d; --txt:#e8eefc; --dim:#8a9bbd;
+          --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; --acc:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  header { display:flex; align-items:center; justify-content:space-between; padding:14px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:2; }
+  header h1 { font-size:18px; margin:0; }
+  .conn { font-size:12px; color:var(--dim); }
+  button { background:var(--acc); color:#04121c; border:0; border-radius:10px; padding:12px 16px; font-weight:700; font-size:15px; }
+  button.sec { background:var(--card); color:var(--txt); border:1px solid var(--line); }
+  button:disabled { opacity:.4; }
+  main { padding:14px 16px 40px; display:grid; gap:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .lbl { font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:.04em; }
+  .big { font-size:34px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .unit { font-size:15px; color:var(--dim); font-weight:600; margin-left:4px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .state { display:flex; align-items:center; gap:12px; }
+  .dot { width:16px; height:16px; border-radius:50%; background:var(--dim); flex:none; }
+  .state .big { font-size:24px; }
+  .bar { height:16px; background:#0e1626; border-radius:8px; overflow:hidden; border:1px solid var(--line); margin-top:8px; }
+  .bar > div { height:100%; background:linear-gradient(90deg,var(--acc),#6366f1); width:0%; transition:width .1s; }
+  .alarm { display:none; background:#3a1214; border:1px solid var(--bad); color:#ffd7d7; }
+  .alarm.on { display:block; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .chip { font-size:12px; padding:4px 8px; border-radius:999px; border:1px solid var(--line); color:var(--dim); }
+  .chip.on { border-color:var(--warn); color:var(--warn); }
+  .chip.okc { border-color:var(--ok); color:var(--ok); }
+  .row { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .row:last-child { border-bottom:0; }
+  .row span:last-child { font-variant-numeric:tabular-nums; }
+  .hint { font-size:12px; color:var(--dim); line-height:1.4; }
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+</head>
+<body>
+<header>
+  <div><h1>NX Centralita</h1><div class="conn" id="conn">Desconectado</div></div>
+  <div style="text-align:right;margin-right:10px"><div style="font-size:24px;font-weight:800;font-variant-numeric:tabular-nums" id="hRpm">0</div><div class="conn">rpm</div></div>
+  <button id="btnConn">Conectar</button>
+</header>
+
+<main>
+  <div class="card alarm" id="alarm">
+    <div class="lbl" style="color:#ffb4b4">Alarma</div>
+    <div id="alarmTxt" style="font-size:16px;font-weight:700;margin-top:4px">-</div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Estado del inversor</div>
+    <div class="state" style="margin-top:6px"><div class="dot" id="invDot"></div><div class="big" id="invState">-</div></div>
+    <div class="hint" id="invHint" style="margin-top:6px"></div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Centralita</div>
+    <div class="state" style="margin-top:6px"><div class="dot" id="locDot"></div><div class="big" id="locState">-</div></div>
+    <div class="chips">
+      <span class="chip" id="cEnable">ENABLE</span>
+      <span class="chip" id="cCan">CAN</span>
+      <span class="chip" id="cBtn">Botón</span>
+      <span class="chip" id="cThr">Puño OK</span>
+      <span class="chip" id="cKl30">Inversor ON</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Puño de gas</div>
+    <div><span class="big" id="thrPct">0</span><span class="unit">%</span>
+         <span class="unit" style="float:right;margin-top:14px" id="thrMv">0 mV</span></div>
+    <div class="bar"><div id="thrBar"></div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><div class="lbl">Par enviado</div><span class="big" id="trqReq">0.0</span><span class="unit">Nm</span></div>
+    <div class="card"><div class="lbl">Par estimado</div><span class="big" id="trqEst">0.0</span><span class="unit">Nm</span></div>
+    <div class="card"><div class="lbl">Velocidad</div><span class="big" id="rpm">0</span><span class="unit">rpm</span></div>
+    <div class="card"><div class="lbl">Bus DC</div><span class="big" id="vdc">0.0</span><span class="unit">V</span></div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Batería</div>
+    <div><span class="big" id="soc">-</span><span class="unit">%</span>
+         <span class="unit" style="float:right;margin-top:14px" id="batPow">- kW</span></div>
+    <div class="bar"><div id="socBar" style="background:linear-gradient(90deg,#ef4444,#f59e0b 25%,#22c55e 50%)"></div></div>
+    <div class="chips">
+      <span class="chip" id="cBms">BMS CAN</span>
+      <span class="chip" id="cRelay">Salida ON</span>
+      <span class="chip" id="cBmsF">Sin fallo</span>
+    </div>
+    <div class="row" style="margin-top:6px"><span>Tensión · corriente</span><span id="batVI">-</span></div>
+    <div class="row"><span>Corriente máx. descarga · regen.</span><span id="batLim">-</span></div>
+    <div class="row"><span>Límite de par por batería</span><span id="batTlim">-</span></div>
+    <div class="row"><span>Modo del BMS</span><span id="batMode">-</span></div>
+    <div class="row"><span>Precarga</span><span id="batPre">-</span></div>
+    <div class="row"><span>Byte de estado</span><span id="batSt">-</span></div>
+    <div class="chips" id="batBits"></div>
+    <div class="row"><span>Código de fallo BMS</span><span id="batFc">-</span></div>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button id="btnBatOn" disabled style="flex:1;background:var(--ok)">Conectar batería</button>
+      <button class="sec" id="btnBatOff" disabled style="flex:1">Desconectar</button>
+    </div>
+    <p class="hint">Conectar solo se acepta con el ENABLE apagado, par a 0, sin fallo del BMS y sin cargador. El BMS precarga 2 s y a los 3 s la centralita comprueba que el inversor tiene la tensión del pack. Si no la tiene, abre la salida (alarma 304). Desconectar quita el ENABLE, lleva el par a 0 y abre la salida 0,3 s después.</p>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Carga y precarga</div>
+    <div class="chips">
+      <span class="chip" id="cChg">Cargador</span>
+      <span class="chip" id="cChgCan">Cargador CAN</span>
+      <span class="chip" id="cChgReq">BMS pide carga</span>
+      <span class="chip" id="cVmatch">Tensiones iguales</span>
+    </div>
+    <div class="row" style="margin-top:6px"><span>Tensión inversor · pack</span><span id="chgVV">-</span></div>
+    <div class="row"><span>Salida del cargador</span><span id="chgOut">-</span></div>
+    <div class="row"><span>El BMS pide (máx.)</span><span id="chgReq">-</span></div>
+    <div class="row"><span>Orden · modo</span><span id="chgCtrl">-</span></div>
+    <div class="chips" id="chgBits"></div>
+    <p class="hint">El ENABLE solo se activa con el BMS en descarga, la tensión del inversor a menos de 10 V de la del pack y sin cargador. Si se conecta el cargador con el ENABLE activo, el par va a 0.</p>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Display</div>
+    <div class="chips">
+      <span class="chip" id="cDispTx">Envío CAN</span>
+      <span class="chip" id="cDispSeen">Display detectado</span>
+    </div>
+    <div class="row" style="margin-top:6px"><span>Errores de transmisión (TEC)</span><span id="dispTec">-</span></div>
+    <div class="row"><span>Alarmas enviadas al display</span><span id="dispCodes">-</span></div>
+    <p class="hint">"Envío CAN" indica que alguien en el bus confirma las tramas del display (también puede ser el inversor o el BMS). "Display detectado" solo se enciende si el display transmite algo con su dirección (0x03). Según el protocolo el display solo escucha, así que puede quedarse apagado aunque funcione.</p>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Detalle del inversor</div>
+    <div class="row"><span>Corriente Id</span><span id="idA">-</span></div>
+    <div class="row"><span>Consigna Id / Iq de la tabla</span><span id="spdq">-</span></div>
+    <div class="row"><span>Modulación (tensión usada)</span><span id="mod">-</span></div>
+    <div class="bar"><div id="modBar" style="background:linear-gradient(90deg,#22c55e,#f59e0b 80%,#ef4444)"></div></div>
+    <div class="hint" id="modHint" style="margin-top:4px"></div>
+    <div class="row" style="margin-top:6px"><span>Par máximo disponible</span><span id="tmax">-</span></div>
+    <div class="row"><span>Temp. placa · etapa</span><span id="tInv">-</span></div>
+    <div class="row"><span>Temp. motor 1 · 2</span><span id="tMot">-</span></div>
+    <div class="row"><span>Batería 12 V (KL30)</span><span id="kl30">-</span></div>
+    <div class="row"><span>Fuente de mando · modo</span><span id="src">-</span></div>
+    <div class="row"><span>Bomba de agua</span><span id="pump">-</span></div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Diagnóstico</div>
+    <div class="row"><span>Código DEM</span><span id="dem">0</span></div>
+    <div class="row"><span>L1 Etapa de potencia</span><span id="pwr">0</span></div>
+    <div class="row"><span>L2 Control máquina</span><span id="emc">0</span></div>
+    <div class="row"><span>Corriente Iq</span><span id="iq">0.0 A</span></div>
+    <div class="chips" id="bits"></div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Registro de datos (CSV)</div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button id="btnRec" disabled style="flex:1">● Grabar</button>
+      <button class="sec" id="btnSave" disabled style="flex:1">Guardar CSV</button>
+    </div>
+    <div class="hint" id="recInfo" style="margin-top:6px">Sin grabación</div>
+    <p class="hint">Graba 20 filas por segundo con todos los datos. "Guardar CSV" descarga el fichero en la carpeta Descargas del móvil.</p>
+  </div>
+
+  <div class="card">
+    <button class="sec" id="btnReset" disabled style="width:100%">Resetear fallo leve</button>
+    <p class="hint">Solo funciona con el ENABLE desactivado. Un fallo grave (FAULT_HARD) necesita apagar y encender KL30. El ENABLE solo se activa con el botón físico.</p>
+  </div>
+</main>
+
+<script>
+const SERVICE = '6e400001-1b2c-4f6a-9a10-5a17c0de0001';
+const CH_STATUS = '6e400002-1b2c-4f6a-9a10-5a17c0de0001';
+const CH_CMD = '6e400003-1b2c-4f6a-9a10-5a17c0de0001';
+const CH_DETAIL = '6e400004-1b2c-4f6a-9a10-5a17c0de0001';
+const CH_BMS = '6e400005-1b2c-4f6a-9a10-5a17c0de0001';
+const CH_CHG = '6e400006-1b2c-4f6a-9a10-5a17c0de0001';
+const SRC = {1:'App_Dbg (DeveLink)',2:'App_Run (CAN1)'};
+const MODE = {1:'DuCyABC',2:'DuCyDQZ',3:'Corriente',4:'Par',5:'Velocidad'};
+
+const APP = {1:'INIT',2:'POST',3:'STANDBY',4:'READY',5:'CURRENT',6:'TORQUE',7:'SPEED',
+             10:'FALLO LEVE',11:'FALLO GRAVE',12:'DESCARGA',13:'SHUTDOWN',14:'OFF'};
+const APP_HINT = {1:'Inicializando',2:'Autotest de arranque',3:'Esperando alta tensión',
+  4:'Alta tensión detectada, listo para activar',5:'Control de corriente activo',6:'Control de par activo',
+  7:'Control de velocidad activo',10:'Se resetea pidiendo STANDBY',11:'Hay que apagar y encender KL30',
+  12:'Descargando el bus DC',13:'Apagándose',14:'Sin baja tensión'};
+const LOC = ['SIN CAN','ESPERANDO READY','LISTO','ACTIVANDO','ACTIVO','FALLO INVERSOR','FALLO PUÑO','RESET'];
+const LOC_COL = ['bad','warn','ok','warn','acc','bad','bad','warn'];
+const DEM = {1:'Mensaje de consigna perdido',2:'Subtensión del bus DC en modo activo',3:'Sobretemperatura etapa',
+  4:'Degradación por temperatura de etapa',5:'Fallo control máquina (ver L2)',6:'Desbordamiento de tarea',7:'CAN1 Bus Off',
+  8:'Sobretemperatura motor',9:'Corriente de fase fuera de rango',10:'Temperatura de etapa fuera de rango',
+  11:'Bus DC fuera de rango',12:'Sobretemperatura DP',13:'Sobretemperatura driver',14:'Subtensión alimentación auxiliar',
+  15:'Sobretensión alimentación auxiliar',16:'Sobrevelocidad',17:'Degradación por velocidad',18:'Degradación por temperatura motor',
+  19:'Offset de corriente incorrecto',20:'Absenc Err1',21:'Sensor temperatura 1 fuera de rango',22:'Sensor temperatura 2 fuera de rango',
+  23:'PMIC no listo',24:'E2E CRC',25:'E2E CNT',26:'Calibración inválida',27:'E2E CRC',28:'E2E CNT',29:'Fallo de verificación cruzada',
+  30:'Verificación cruzada de par',31:'Wrong member',32:'Supervisor hardware (revisar KL30/31)',33:'Subtensión KL30',34:'Sobretensión KL30',
+  35:'Mensaje de consigna perdido',36:'Par no coherente',37:'Fallo alimentación 5 V sensores',38:'Sobretensión bus DC',39:'Consigna de bus DC no alcanzada'};
+const PWR_BITS = [[1,'Alive',0],[2,'Enable',0],[4,'Subtensión driver',1],[8,'Desaturación',1],[16,'Tiempo muerto',1],
+  [32,'Fallo externo (KL30_AUX)',1],[64,'Sobrecorriente fase',1],[128,'Sobretensión 1',1],[256,'Sobretensión 2 (ASC)',1]];
+const EMC_BITS = [[1,'Ready',0],[2,'Fallo posición',1],[4,'Cortocircuito activo',1],[8,'Desequilibrio corriente',1],
+  [16,'Fallo etapa',1],[32,'Lazo inestable',1],[64,'Fallo medida corriente',1],[128,'Fallo medida bus',1]];
+
+let dev = null, chCmd = null;
+const $ = id => document.getElementById(id);
+const col = c => ({ok:'var(--ok)',warn:'var(--warn)',bad:'var(--bad)',acc:'var(--acc)'}[c] || 'var(--dim)');
+
+$('btnConn').onclick = async () => {
+  if (dev && dev.gatt.connected) { dev.gatt.disconnect(); return; }
+  if (!navigator.bluetooth) { alert('Este navegador no soporta Bluetooth web. Usa Chrome en Android.'); return; }
+  try {
+    dev = await navigator.bluetooth.requestDevice({ filters:[{ services:[SERVICE] }] });
+    dev.addEventListener('gattserverdisconnected', onDisc);
+    $('conn').textContent = 'Conectando...';
+    const srv = await dev.gatt.connect();
+    const svc = await srv.getPrimaryService(SERVICE);
+    const chSt = await svc.getCharacteristic(CH_STATUS);
+    chCmd = await svc.getCharacteristic(CH_CMD);
+    chSt.addEventListener('characteristicvaluechanged', e => render(e.target.value));
+    await chSt.startNotifications();
+    try {
+      const chDt = await svc.getCharacteristic(CH_DETAIL);
+      chDt.addEventListener('characteristicvaluechanged', e => renderDetail(e.target.value));
+      await chDt.startNotifications();
+    } catch (e) { console.log('Sin canal de detalle (firmware antiguo)'); }
+    try {
+      const chB = await svc.getCharacteristic(CH_BMS);
+      chB.addEventListener('characteristicvaluechanged', e => renderBms(e.target.value));
+      await chB.startNotifications();
+      $('btnBatOn').disabled = false; $('btnBatOff').disabled = false;
+    } catch (e) { console.log('Sin canal de batería (firmware antiguo)'); }
+    try {
+      const chC = await svc.getCharacteristic(CH_CHG);
+      chC.addEventListener('characteristicvaluechanged', e => renderChg(e.target.value));
+      await chC.startNotifications();
+    } catch (e) { console.log('Sin canal de carga (firmware antiguo)'); }
+    $('conn').textContent = 'Conectado a ' + (dev.name || 'ESP32');
+    $('btnConn').textContent = 'Desconectar';
+    $('btnReset').disabled = false;
+    $('btnRec').disabled = false;
+  } catch (e) { $('conn').textContent = 'Error ' + e.message; }
+};
+
+function onDisc() {
+  $('conn').textContent = 'Desconectado';
+  $('btnConn').textContent = 'Conectar';
+  $('btnReset').disabled = true;
+  $('btnBatOn').disabled = true; $('btnBatOff').disabled = true;
+  if (recording) stopRec();
+  $('btnRec').disabled = true;
+}
+
+$('btnReset').onclick = async () => {
+  if (!chCmd) return;
+  try { await chCmd.writeValue(new Uint8Array([0x01])); } catch (e) { alert(e.message); }
+};
+
+$('btnBatOn').onclick = async () => {
+  if (!chCmd || !confirm('¿Conectar la salida de alta tensión de la batería?')) return;
+  try { await chCmd.writeValue(new Uint8Array([0x02])); } catch (e) { alert(e.message); }
+};
+$('btnBatOff').onclick = async () => {
+  if (!chCmd || !confirm('¿Desconectar la batería? Se quita el ENABLE y el par va a 0.')) return;
+  try { await chCmd.writeValue(new Uint8Array([0x03])); } catch (e) { alert(e.message); }
+};
+
+const BMS_MODE = ['Standby', 'Precarga', 'Descarga', 'Modo 3', 'Carga', 'Modo 5', 'Modo 6', 'Modo 7'];
+const PRE = ['Salida abierta', 'Comprobando...', 'Correcta', 'FALLO, salida abierta', 'Sin verificar (falta CAN)'];
+const CHG_ST = [[1,'Fallo hardware'],[2,'Temperatura alta'],[4,'Tensión de entrada'],[8,'Batería no conectada'],[16,'Sin comunicación']];
+function renderChg(dv) {
+  if (dv.byteLength < 17) return;
+  const f = dv.getUint8(0), st = dv.getUint8(1);
+  const vo = dv.getUint16(2, true) / 10, io = dv.getUint16(4, true) / 10, vr = dv.getUint16(6, true) / 10, ir = dv.getUint16(8, true) / 10;
+  const ctrl = dv.getUint8(10), mode = dv.getUint8(11), vinv = dv.getUint16(13, true) / 10, vpk = dv.getUint16(15, true) / 10;
+  chip('cChg', f & 1, 'on'); chip('cChgCan', f & 2, 'okc'); chip('cChgReq', f & 16, 'okc'); chip('cVmatch', f & 8, 'okc');
+  $('chgVV').textContent = vinv.toFixed(1) + ' V · ' + vpk.toFixed(1) + ' V';
+  $('chgOut').textContent = (f & 2) ? vo.toFixed(1) + ' V · ' + io.toFixed(1) + ' A' : '-';
+  $('chgReq').textContent = (f & 16) ? vr.toFixed(1) + ' V · ' + ir.toFixed(1) + ' A' : '-';
+  $('chgCtrl').textContent = (f & 16) ? (ctrl ? 'Parar' : 'Cargar') + ' · ' + (mode ? 'Calefacción' : 'Carga') : '-';
+  const cb = $('chgBits'); cb.innerHTML = '';
+  if (f & 2) for (const [m, n] of CHG_ST) if (st & m) cb.insertAdjacentHTML('beforeend', `<span class="chip on">${n}</span>`);
+  last.c = {present: f & 1 ? 1 : 0, vo, io, st, vr, ir, vmatch: f & 8 ? 1 : 0};
+  if (dv.byteLength >= 18) { const pp = dv.getUint8(17); $('pump').textContent = pp ? pp + ' %' : 'Parada'; last.c.pump = pp; }
+}
+const MCU_FAULT = ['Sensor de posición','Puño','Fallo inversor','Sobrecorriente de fase','Tensión','Antirrobo','Temperatura motor',
+  'Temperatura inversor','Sobrecorriente de fase','Offset de corriente','Cortocircuito','Medida de corriente o bus','Puente superior','Puente inferior','Pico de corriente'];
+const CC_FAULT = {1:'Sin CAN con el inversor',2:'BMS perdido',3:'Fallo grave del inversor',4:'Fallo de precarga'};
+function renderBms(dv) {
+  if (dv.byteLength < 14) return;
+  const soc = dv.getUint8(0), st = dv.getUint8(1), fc = dv.getUint8(2), fl = dv.getUint8(3);
+  const idis = dv.getUint16(4, true) / 10, ireg = dv.getUint16(6, true) / 10;
+  const v = dv.getUint16(8, true) / 10, i = dv.getInt16(10, true) / 10, tlim = dv.getUint16(12, true) / 10;
+  const fault = fl & 1, ok = fl & 2, relay = fl & 4, offP = fl & 8;
+  last.b = {soc, st, fc, fault: fault ? 1 : 0, ok: ok ? 1 : 0, relay: relay ? 1 : 0, v, i, idis, ireg, tlim};
+  const est = !ok && (fl & 16);
+  $('soc').textContent = (ok || est) ? soc : '-';
+  $('socBar').style.width = ((ok || est) ? soc : 0) + '%';
+  $('batPow').textContent = ok ? (v * i / 1000).toFixed(2) + ' kW' : (est ? 'estimado por tensión' : '- kW');
+  chip('cBms', ok, 'okc');
+  chip('cRelay', relay, 'okc');
+  $('cRelay').textContent = offP ? 'Abriendo...' : (relay ? 'Salida ON' : 'Salida OFF');
+  chip('cBmsF', ok && !fault, 'okc');
+  $('cBmsF').textContent = fault ? 'FALLO BMS' : 'Sin fallo';
+  if (fault) $('cBmsF').className = 'chip on';
+  $('batVI').textContent = ok ? v.toFixed(1) + ' V · ' + i.toFixed(1) + ' A' : '-';
+  $('batLim').textContent = ok ? idis.toFixed(0) + ' A · ' + ireg.toFixed(0) + ' A' : '-';
+  $('batTlim').textContent = (ok && tlim < 3000) ? tlim.toFixed(1) + ' Nm' : 'sin límite';
+  $('batSt').textContent = ok ? '0x' + st.toString(16).toUpperCase().padStart(2, '0') + '  (' + st.toString(2).padStart(8, '0') + ')' : '-';
+  $('batMode').textContent = ok ? BMS_MODE[(st >> 4) & 7] : '-';
+  if (dv.byteLength >= 20) {
+    const pre = dv.getUint8(19);
+    $('batPre').textContent = PRE[pre] || pre;
+    $('batPre').style.color = pre === 3 ? 'var(--bad)' : pre === 2 ? 'var(--ok)' : '';
+    last.b.pre = pre;
+  }
+  const bb = $('batBits'); bb.innerHTML = '';
+  if (ok) for (const [m, n] of [[1,'MOS carga'],[2,'MOS descarga'],[4,'Balanceo'],[8,'Cargador'],[128,'Carga conectada']])
+    bb.insertAdjacentHTML('beforeend', `<span class="chip ${st & m ? 'okc' : ''}">${n}</span>`);
+  if (dv.byteLength >= 19) {
+    const df = dv.getUint8(14), tec = dv.getUint8(15), mf = dv.getUint16(16, true), cc = dv.getUint8(18);
+    chip('cDispTx', df & 1, 'okc'); chip('cDispSeen', df & 2, 'okc');
+    if (df & 4) { $('cDispTx').className = 'chip on'; $('cDispTx').textContent = 'Error de bus'; } else $('cDispTx').textContent = 'Envío CAN';
+    $('dispTec').textContent = tec;
+    const codes = [];
+    for (let i = 0; i < 15; i++) if (mf & (1 << i)) codes.push((101 + i) + ' ' + MCU_FAULT[i]);
+    if (cc) codes.push((300 + cc) + ' ' + (CC_FAULT[cc] || ''));
+    if (ok && fc) codes.push((200 + fc) + ' BMS');
+    $('dispCodes').innerHTML = codes.length ? codes.join('<br>') : 'Ninguna';
+    last.b.dispTx = df & 1 ? 1 : 0; last.b.dispSeen = df & 2 ? 1 : 0;
+  }
+  $('batFc').textContent = ok ? fc : '-';
+}
+
+function render(dv) {
+  if (dv.byteLength < 20) return;
+  const app = dv.getUint8(0), dem = dv.getUint8(1), fl = dv.getUint8(2), loc = dv.getUint8(3);
+  const pwr = dv.getUint16(4, true), emc = dv.getUint8(6), pct = dv.getUint8(7), mv = dv.getUint16(8, true);
+  const tReq = dv.getInt16(10, true) / 10, tEst = dv.getInt16(12, true) / 10, rpm = dv.getInt16(14, true);
+  const vdc = dv.getUint16(16, true) / 10, iq = dv.getInt16(18, true) / 10;
+  const enable = fl & 1, canOk = fl & 2, thrF = fl & 4, demP = fl & 8, btn = fl & 16;
+
+  $('invState').textContent = canOk ? (APP[app] || ('Estado ' + app)) : 'SIN DATOS';
+  $('invHint').textContent = canOk ? (APP_HINT[app] || '') : 'No llegan mensajes del inversor por CAN';
+  $('invDot').style.background = !canOk ? col('bad') : (app >= 10 && app <= 11) ? col('bad') : app === 6 ? col('acc') : app === 4 ? col('ok') : col('warn');
+
+  $('locState').textContent = LOC[loc] || '-';
+  $('locDot').style.background = col(LOC_COL[loc]);
+  chip('cEnable', enable, 'okc'); chip('cCan', canOk, 'okc'); chip('cBtn', btn, 'on'); chip('cThr', !thrF, 'okc'); chip('cKl30', fl & 32, 'okc');
+
+  $('thrPct').textContent = pct; $('thrBar').style.width = pct + '%'; $('thrMv').textContent = mv + ' mV';
+  $('trqReq').textContent = tReq.toFixed(1); $('trqEst').textContent = tEst.toFixed(1);
+  $('rpm').textContent = rpm; $('vdc').textContent = vdc.toFixed(1);
+  $('hRpm').textContent = rpm;
+  last.s = {app, loc, enable: enable ? 1 : 0, canOk: canOk ? 1 : 0, thrF: thrF ? 1 : 0, pct, mv, tReq, tEst, rpm, vdc, iq, dem, pwr, emc};
+  if (recording) logRow();
+  $('dem').textContent = dem + (dem ? '  ' + (DEM[dem] || '') : '');
+  $('pwr').textContent = pwr; $('emc').textContent = emc; $('iq').textContent = iq.toFixed(1) + ' A';
+
+  const b = $('bits'); b.innerHTML = '';
+  for (const [m, n, isF] of PWR_BITS) if (pwr & m) b.insertAdjacentHTML('beforeend', `<span class="chip ${isF ? 'on' : 'okc'}">L1 ${n}</span>`);
+  for (const [m, n, isF] of EMC_BITS) if (emc & m) b.insertAdjacentHTML('beforeend', `<span class="chip ${isF ? 'on' : 'okc'}">L2 ${n}</span>`);
+
+  const msgs = [];
+  if (!canOk) msgs.push('Sin comunicación CAN con el inversor');
+  if (last.b && last.b.fault) msgs.push('Fallo de batería, código ' + last.b.fc);
+  if (last.b && last.b.pre === 3) msgs.push('Fallo de precarga. El inversor no llegó a la tensión del pack y se ha abierto la salida');
+  if (last.c && last.c.present) msgs.push('Cargador conectado. Par bloqueado');
+  if (thrF) msgs.push('Puño de gas fuera de rango (' + mv + ' mV)');
+  if (app === 10 || app === 11) msgs.push((app === 11 ? 'FALLO GRAVE' : 'Fallo leve') + (dem ? ', DEM ' + dem + ' ' + (DEM[dem] || '') : ''));
+  else if (demP && dem) msgs.push('DEM ' + dem + ' ' + (DEM[dem] || ''));
+  $('alarm').classList.toggle('on', msgs.length > 0);
+  $('alarmTxt').innerHTML = msgs.join('<br>');
+}
+// ---------------- Registro CSV ----------------
+const last = { s: null, d: null, b: null, c: null };
+let recording = false, rows = [], t0 = 0;
+const COLS = ['t_s','hora','estado_inversor','estado_centralita','enable','can_ok','fallo_puno','puno_pct','puno_mV',
+  'par_enviado_Nm','par_estimado_Nm','rpm','bus_DC_V','Iq_A','Id_A','consigna_Id_A','consigna_Iq_A','modulacion_permil',
+  'par_max_Nm','T_placa_C','T_etapa_C','T_motor1_C','T_motor2_C','KL30_V','DEM','L1','L2','fuente_mando','modo',
+  'bat_SOC','bat_V','bat_I_A','bat_Idis_max_A','bat_Iregen_max_A','bat_estado_hex','bat_fallo','bat_cod_fallo','bms_ok','salida_bat','limite_par_bat_Nm','bms_modo','display_envio_ok','display_detectado',
+  'precarga','tensiones_iguales','cargador_conectado','cargador_V','cargador_A','cargador_estado','bms_pide_V','bms_pide_A','bomba_pct'];
+const n = (v, dec) => (v === undefined || v === null) ? '' : (dec === undefined ? String(v) : v.toFixed(dec)).replace('.', ',');
+const nt = t => (t === undefined || t <= -49) ? '' : String(t);
+function logRow() {
+  const s = last.s, d = last.d || {}, b = last.b || {}, c = last.c || {};
+  if (!s) return;
+  const now = new Date();
+  rows.push([n((performance.now() - t0) / 1000, 3), now.toLocaleTimeString('es-ES') + '.' + String(now.getMilliseconds()).padStart(3, '0'),
+    APP[s.app] || s.app, LOC[s.loc] || s.loc, s.enable, s.canOk, s.thrF, s.pct, s.mv,
+    n(s.tReq, 1), n(s.tEst, 1), s.rpm, n(s.vdc, 1), n(s.iq, 1), n(d.id, 1), n(d.spd, 1), n(d.spq, 1), n(d.mod),
+    n(d.tmax, 1), nt(d.tb), nt(d.tp), nt(d.t1), nt(d.t2), n(d.kl30, 2), s.dem, s.pwr, s.emc, SRC[d.src] || n(d.src), MODE[d.mode] || n(d.mode),
+    n(b.soc), n(b.v, 1), n(b.i, 1), n(b.idis, 1), n(b.ireg, 1), b.st === undefined ? '' : b.st.toString(16).toUpperCase().padStart(2, '0'),
+    n(b.fault), n(b.fc), n(b.ok), n(b.relay), b.tlim === undefined ? '' : (b.tlim >= 3000 ? '' : n(b.tlim, 1)),
+    b.st === undefined ? '' : BMS_MODE[(b.st >> 4) & 7], n(b.dispTx), n(b.dispSeen),
+    b.pre === undefined ? '' : PRE[b.pre], n(c.vmatch), n(c.present), n(c.vo, 1), n(c.io, 1), n(c.st), n(c.vr, 1), n(c.ir, 1), n(c.pump)].join(';'));
+  if (rows.length % 20 === 0) updRecInfo();
+}
+function updRecInfo() {
+  const sec = rows.length / 20;
+  $('recInfo').textContent = (recording ? '● Grabando  ' : 'Parado  ') + rows.length + ' filas · ' + sec.toFixed(0) + ' s';
+  $('recInfo').style.color = recording ? 'var(--bad)' : 'var(--dim)';
+}
+function startRec() { rows = []; t0 = performance.now(); recording = true; $('btnRec').textContent = '■ Parar'; $('btnSave').disabled = true; updRecInfo(); }
+function stopRec() { recording = false; $('btnRec').textContent = '● Grabar'; $('btnSave').disabled = rows.length === 0; updRecInfo(); }
+$('btnRec').onclick = () => recording ? stopRec() : startRec();
+$('btnSave').onclick = () => {
+  if (!rows.length) return;
+  const csv = '\ufeff' + COLS.join(';') + '\n' + rows.join('\n') + '\n';
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const d = new Date(), p = x => String(x).padStart(2, '0');
+  const name = 'NX_log_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.csv';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+
+function tFmt(t) { return t <= -49 ? '—' : t + ' °C'; }
+function renderDetail(dv) {
+  if (dv.byteLength < 18) return;
+  const id = dv.getInt16(0, true) / 10, mod = dv.getUint16(2, true);
+  const tb = dv.getInt8(4), tp = dv.getInt8(5), t1 = dv.getInt8(6), t2 = dv.getInt8(7);
+  const tmax = dv.getInt16(8, true) / 10, kl30 = dv.getUint16(10, true) / 1000;
+  const src = dv.getUint8(12), mode = dv.getUint8(13);
+  last.d = {id: dv.getInt16(0, true) / 10, mod: dv.getUint16(2, true), tb: dv.getInt8(4), tp: dv.getInt8(5), t1: dv.getInt8(6), t2: dv.getInt8(7),
+            tmax: dv.getInt16(8, true) / 10, kl30: dv.getUint16(10, true) / 1000, src, mode, spd: dv.getInt16(14, true) / 10, spq: dv.getInt16(16, true) / 10};
+  const spd = dv.getInt16(14, true) / 10, spq = dv.getInt16(16, true) / 10;
+  $('idA').textContent = id.toFixed(1) + ' A';
+  $('spdq').textContent = spd.toFixed(1) + ' / ' + spq.toFixed(1) + ' A';
+  $('mod').textContent = mod + ' ‰';
+  $('modBar').style.width = Math.min(100, mod / 10) + '%';
+  $('modHint').textContent = mod >= 950 ? 'Al límite de tensión. El inversor no puede dar más corriente a esta velocidad' : (mod >= 800 ? 'Cerca del límite de tensión' : '');
+  $('modHint').style.color = mod >= 950 ? 'var(--bad)' : 'var(--warn)';
+  $('tmax').textContent = tmax.toFixed(1) + ' Nm';
+  $('tInv').textContent = tFmt(tb) + ' · ' + tFmt(tp);
+  $('tMot').textContent = tFmt(t1) + ' · ' + tFmt(t2);
+  $('kl30').textContent = kl30.toFixed(2) + ' V';
+  $('src').textContent = (SRC[src] || src) + ' · ' + (MODE[mode] || mode);
+}
+function chip(id, on, cls) { const e = $(id); e.className = 'chip' + (on ? ' ' + cls : ''); }
+</script>
+<script>
+if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {})); }
+</script>
+</body>
+</html>
